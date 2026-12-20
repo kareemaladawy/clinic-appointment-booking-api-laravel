@@ -1,0 +1,51 @@
+- Logs should be structured, not only console logs, but it should also have production-level context like:
+    - levels
+    - timestamps
+    - metadata
+    - unified structure
+    - no emojis
+- Time utilities should be defined and used instead of calculating inline numbers
+- Health checks shall check on dependencies’ connections (e.g. db is healthy, redis is healthy, mq is healthy, etc.)
+- Errors should be logged with more formal context (user, stack trace, etc.)
+- Eliminate the use of literal string, use constants and Enums around the codebase
+- Assume env vars are complete, don’t set defaults, don’t start the app when required env vars are not there
+- Never expose such info in the codebase like the hashing rounds for security purposes
+- DB functions like ping are required for health checks
+- Avoid partial operations on the database, use atomic transactions instead
+- Make sure to implement the service layer architecture (Controller, Service, Repo, Entity, DTOs folder structure)
+- Services call other services (no cross-repository imports)
+- Use classes to benefit from DI (Dependency Injection)
+- Define http status codes and reuse them across controllers
+- For status columns in DB schema, use Enums or lookup tables instead of literal strings
+- Access control must be done in the middleware level, not inside services
+- Use consistent error codes across all endpoints
+- 4xx errors should include a reference code that clients can use for localization
+- Try not to use defaults in DB schemas to eliminate silent errors
+- Asserting ownerships shall be a reusable middleware
+- Handle cache stampede cases
+- Add database indexes (normal, composite, or any other suitable type of indexes) on important columns that will be used in joins, filters, and sorts based on READ query patterns
+- Follow a naming convention when creating indexes and foreign key constraints 
+(e.g. idx_tablename_columnname, fk_tablename_columnname)
+- Limit strings in DB schema to a realistic limit instead of 255
+- During logins, always run a password compare hash even if the email does not exist to avoid leaking which emails exist via timing
+- Long-running work goes to background workers
+- Pagination should be cursor-based or limit/offset with sensible limits
+- Hot writes should complete under 200ms p95
+- Add rate limiting especially to sensitive endpoints like login, forgot password
+- Use utilities instead of inline functions 
+(for reuse purposes)
+- Avoid N+1 queries
+- For pure existence checks, use exists query instead of selecting the record
+- Add reusable pagination helpers, dynamic filtering with an allowlist helpers and queries to provide a flexible query language for list endpoints
+- Never use select * in queries
+- Use idempotency to prevent duplicate processing
+- Attach a correlation id for requests to use in tracing in logs
+- Use a scalable folder structure (app, migrations, lib, pkg)
+- Define strict DTOs for requests and responses, don’t use inline-typed plain objects
+- Define unit tests for business logic in services
+- Define integration tests for API endpoints
+- Test database migrations
+- Initialize a CI to check tests and build
+- Use best practices for secure, scalable, and production-grade backend systems
+- Don’t overcomplicate or overengineer
+- Stack: Typescript/NestJS, Postgres, Knex, Redis

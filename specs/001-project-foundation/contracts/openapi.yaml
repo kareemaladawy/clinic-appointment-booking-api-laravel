@@ -1,0 +1,151 @@
+openapi: 3.1.0
+info:
+  title: Clinic Appointment Booking API - Foundation
+  version: 0.1.0
+  description: >
+    Endpoints delivered by the project foundation. All business routes live under /v1;
+    health probes are unversioned. Every response carries an X-Request-Id header.
+paths:
+  /health/live:
+    get:
+      operationId: getLiveness
+      summary: Process liveness. Never checks dependencies.
+      tags: [health]
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LivenessResponse' }
+  /health/ready:
+    get:
+      operationId: getReadiness
+      summary: Readiness. Probes every dependency in parallel with a bounded timeout.
+      tags: [health]
+      security: []
+      responses:
+        '200':
+          description: All dependencies are up.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadinessResponse' }
+              example:
+                status: ok
+                checks:
+                  database: { status: up, responseTimeMs: 3 }
+                  cache: { status: up, responseTimeMs: 1 }
+                  queue: { status: up, responseTimeMs: 1 }
+        '503':
+          description: >
+            At least one dependency is down, or the service is shutting down
+            (checks omitted while shutting down).
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadinessResponse' }
+              example:
+                status: error
+                checks:
+                  database: { status: down, responseTimeMs: 800 }
+                  cache: { status: up, responseTimeMs: 1 }
+                  queue: { status: up, responseTimeMs: 1 }
+  /v1/{anyUnknownPath}:
+    get:
+      operationId: unknownRoute
+      summary: Illustrates the error envelope for an unmatched route.
+      tags: [errors]
+      parameters:
+        - name: anyUnknownPath
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '404':
+          description: No route matched.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                statusCode: 404
+                code: ROUTE_NOT_FOUND
+                message: Route not found
+                correlationId: 6f1c2a9e-1b7d-4a53-9a51-2f4f6e0c1d22
+components:
+  headers:
+    XRequestId:
+      description: >
+        Correlation id. Echoes a valid client-supplied X-Request-Id
+        (^[A-Za-z0-9._-]{1,128}$) or a generated UUID v4.
+      schema: { type: string, maxLength: 128 }
+  schemas:
+    HealthStatus:
+      type: string
+      enum: [ok, error]
+    DependencyStatus:
+      type: string
+      enum: [up, down]
+    DependencyCheckResult:
+      type: object
+      additionalProperties: false
+      required: [status, responseTimeMs]
+      properties:
+        status: { $ref: '#/components/schemas/DependencyStatus' }
+        responseTimeMs: { type: integer, minimum: 0 }
+    LivenessResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/HealthStatus' }
+    ReadinessResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/HealthStatus' }
+        checks:
+          type: object
+          additionalProperties: false
+          required: [database, cache, queue]
+          properties:
+            database: { $ref: '#/components/schemas/DependencyCheckResult' }
+            cache: { $ref: '#/components/schemas/DependencyCheckResult' }
+            queue: { $ref: '#/components/schemas/DependencyCheckResult' }
+    ErrorCode:
+      type: string
+      description: Stable identifiers; append-only. Clients localize by this value.
+      enum:
+        - VALIDATION_FAILED
+        - MALFORMED_REQUEST_BODY
+        - ROUTE_NOT_FOUND
+        - PAYLOAD_TOO_LARGE
+        - INTERNAL_ERROR
+        - SERVICE_UNAVAILABLE
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [field, constraint, message]
+      properties:
+        field: { type: string, description: Dot-notation path to the offending field. }
+        constraint: { type: string, example: whitelistValidation }
+        message: { type: string }
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [statusCode, code, message, correlationId]
+      properties:
+        statusCode: { type: integer }
+        code: { $ref: '#/components/schemas/ErrorCode' }
+        message: { type: string }
+        correlationId: { type: string }
+        details:
+          type: array
+          items: { $ref: '#/components/schemas/ErrorDetail' }

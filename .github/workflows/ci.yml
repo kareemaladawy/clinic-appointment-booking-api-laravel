@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, redis
+          coverage: none
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Lint (Pint)
+        run: composer lint
+      - name: Static analysis (PHPStan level 6)
+        run: composer analyse
+      - name: Dependency audit
+        run: composer audit --no-dev
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      # Same host ports as docker-compose.yml, so phpunit.xml needs no CI-specific values.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: clinic_test
+          POSTGRES_USER: clinic
+          POSTGRES_PASSWORD: clinic
+        ports: ['55432:5432']
+        options: >-
+          --health-cmd "pg_isready -U clinic -d clinic_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ['56379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, redis
+          coverage: none
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Unit, integration, migration and concurrency tests
+        run: vendor/bin/phpunit
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t clinic-api:ci .

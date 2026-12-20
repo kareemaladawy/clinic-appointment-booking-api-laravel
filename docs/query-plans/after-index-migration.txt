@@ -1,0 +1,67 @@
+=== Free slots ===
+Limit (cost=0.84..266.91 rows=21 width=48) (actual time=0.089..0.249 rows=21.00 loops=1)
+ Buffers: shared hit=140
+ -> Nested Loop Anti Join (cost=0.84..2547.47 rows=201 width=48) (actual time=0.088..0.245 rows=21.00 loops=1)
+ Buffers: shared hit=140
+ -> Index Scan using idx_slots_doctor_id_starts_at_id on slots s (cost=0.42..1280.49 rows=324 width=48) (actual time=0.033..0.069 rows=34.00 loops=1)
+ Index Cond: ((doctor_id = '014997f3-ad87-4986-a692-f56c55bc659a'::uuid) AND (starts_at >= '2026-12-20 15:19:59.945+00'::timestamp with time zone) AND (starts_at > '2026-12-20 15:19:59.945+00'::timestamp with time zone) AND (starts_at < '2026-12-27 15:19:59.945+00'::timestamp with time zone))
+ Filter: (deleted_at IS NULL)
+ Index Searches: 1
+ Buffers: shared hit=37
+ -> Index Only Scan using uq_appointments_slot_id_active on appointments a (cost=0.42..3.91 rows=1 width=16) (actual time=0.005..0.005 rows=0.38 loops=34)
+ Index Cond: (slot_id = s.id)
+ Heap Fetches: 0
+ Index Searches: 34
+ Buffers: shared hit=103
+Planning:
+ Buffers: shared hit=16
+Planning Time: 0.437 ms
+Execution Time: 0.304 ms
+
+=== My appointments (patient) ===
+Limit (cost=140.98..141.01 rows=10 width=200) (actual time=0.529..0.533 rows=10.00 loops=1)
+ Buffers: shared hit=97
+ -> Sort (cost=140.98..141.01 rows=10 width=200) (actual time=0.527..0.530 rows=10.00 loops=1)
+ Sort Key: s.starts_at, a.id
+ Sort Method: quicksort Memory: 27kB
+ Buffers: shared hit=97
+ -> Nested Loop (cost=5.48..140.82 rows=10 width=200) (actual time=0.359..0.494 rows=10.00 loops=1)
+ Buffers: shared hit=97
+ -> Index Scan using pk_users on users u (cost=0.29..8.30 rows=1 width=55) (actual time=0.114..0.115 rows=1.00 loops=1)
+ Index Cond: (id = '0002386e-8716-4e8c-9192-a27ed1c7eabe'::uuid)
+ Index Searches: 1
+ Buffers: shared hit=3
+ -> Nested Loop (cost=5.19..132.41 rows=10 width=161) (actual time=0.242..0.373 rows=10.00 loops=1)
+ Join Filter: (d.specialty_id = sp.id)
+ Rows Removed by Join Filter: 70
+ Buffers: shared hit=94
+ -> Nested Loop (cost=5.19..129.91 rows=10 width=133) (actual time=0.207..0.319 rows=10.00 loops=1)
+ Buffers: shared hit=93
+ -> Nested Loop (cost=4.92..127.03 rows=10 width=100) (actual time=0.117..0.185 rows=10.00 loops=1)
+ Buffers: shared hit=44
+ -> Bitmap Heap Scan on appointments a (cost=4.50..42.63 rows=10 width=68) (actual time=0.017..0.020 rows=10.00 loops=1)
+ Recheck Cond: (patient_id = '0002386e-8716-4e8c-9192-a27ed1c7eabe'::uuid)
+ Heap Blocks: exact=1
+ Buffers: shared hit=4
+ -> Bitmap Index Scan on idx_appointments_patient_id_status (cost=0.00..4.50 rows=10 width=0) (actual time=0.007..0.007 rows=10.00 loops=1)
+ Index Cond: (patient_id = '0002386e-8716-4e8c-9192-a27ed1c7eabe'::uuid)
+ Index Searches: 1
+ Buffers: shared hit=3
+ -> Index Scan using pk_slots on slots s (cost=0.42..8.44 rows=1 width=48) (actual time=0.015..0.015 rows=1.00 loops=10)
+ Index Cond: (id = a.slot_id)
+ Index Searches: 10
+ Buffers: shared hit=40
+ -> Index Scan using pk_doctors on doctors d (cost=0.27..0.29 rows=1 width=49) (actual time=0.011..0.011 rows=1.00 loops=10)
+ Index Cond: (user_id = s.doctor_id)
+ Index Searches: 10
+ Buffers: shared hit=40
+ -> Materialize (cost=0.00..1.15 rows=10 width=44) (actual time=0.003..0.004 rows=8.00 loops=10)
+ Storage: Memory Maximum Storage: 17kB
+ Buffers: shared hit=1
+ -> Seq Scan on specialties sp (cost=0.00..1.10 rows=10 width=44) (actual time=0.009..0.010 rows=8.00 loops=1)
+ Buffers: shared hit=1
+Planning:
+ Buffers: shared hit=35
+Planning Time: 2.551 ms
+Execution Time: 0.880 ms
+

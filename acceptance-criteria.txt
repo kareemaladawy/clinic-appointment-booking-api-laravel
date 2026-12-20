@@ -1,0 +1,9 @@
+Acceptance criteria:
+- POST /v1/auth/login with a wrong password returns 401, and with correct credentials returns an access token that decodes to the right user id and role.
+- A patient token calling a doctor-only or admin-only endpoint receives 403; a request with no token receives 401.
+- Patient A requesting patient B's appointment by id receives 403 or 404, never the data.
+- The concurrent booking script with 20 parallel requests for one slot reports exactly 1 success and 19 responses with status 409, and the database holds one active appointment for that slot.
+- Rescheduling to a slot that is already taken returns 409 and the original appointment is still active.
+- GET /v1/doctors?size=1000 returns no more than the documented maximum page size and includes pagination metadata.
+- docs/query-plans.md shows the free-slots query using an index scan after the index migration, with before and after timings.
+- Running the migrations on an empty database and then the test command passes all unit and integration tests.

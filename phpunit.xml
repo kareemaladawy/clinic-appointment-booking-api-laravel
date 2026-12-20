@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         failOnRisky="true"
+         failOnWarning="true"
+>
+    <testsuites>
+        <!-- Pure logic and services with mocked dependencies: no database, no Redis. -->
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <!-- HTTP API, migrations and concurrency against real Postgres and Redis (docker compose up -d). -->
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <!-- Test environment. force="true" so a developer's .env can never point tests at real data.
+             CI maps the service containers to the same host ports. -->
+        <env name="APP_ENV" value="testing" force="true"/>
+        <!-- "0", not "false": PHPUnit turns "false" into an empty string. -->
+        <env name="APP_DEBUG" value="0" force="true"/>
+        <env name="LOG_LEVEL" value="debug" force="true"/>
+        <env name="LOG_CHANNEL" value="null" force="true"/>
+        <env name="CORS_ALLOWED_ORIGINS" value="http://localhost:5173" force="true"/>
+        <env name="TRUSTED_PROXIES" value="none" force="true"/>
+        <env name="DB_URL" value="postgres://clinic:clinic@127.0.0.1:55432/clinic_test" force="true"/>
+        <env name="REDIS_URL" value="redis://127.0.0.1:56379/14" force="true"/>
+        <env name="QUEUE_REDIS_URL" value="redis://127.0.0.1:56379/15" force="true"/>
+        <env name="HEALTH_CHECK_TIMEOUT_MS" value="800" force="true"/>
+        <env name="AUTH_ACCESS_TOKEN_SECRET" value="test-access-secret-0123456789abcdef0123456789abcdef" force="true"/>
+        <env name="AUTH_ACCESS_TOKEN_TTL_SECONDS" value="900" force="true"/>
+        <env name="AUTH_REFRESH_TOKEN_TTL_SECONDS" value="1209600" force="true"/>
+        <env name="PASSWORD_HASH_MEMORY_KIB" value="19456" force="true"/>
+        <env name="PASSWORD_HASH_TIME_COST" value="2" force="true"/>
+        <env name="PASSWORD_HASH_PARALLELISM" value="1" force="true"/>
+        <!-- High enough that ordinary tests never trip it; RateLimitTest lowers it at runtime. -->
+        <env name="RATE_LIMIT_AUTH_MAX_ATTEMPTS" value="1000" force="true"/>
+        <env name="RATE_LIMIT_AUTH_WINDOW_SECONDS" value="60" force="true"/>
+        <env name="IDEMPOTENCY_TTL_SECONDS" value="86400" force="true"/>
+        <env name="CURSOR_SIGNING_SECRET" value="test-cursor-secret-0123456789abcdef0123456789abcdef" force="true"/>
+    </php>
+</phpunit>

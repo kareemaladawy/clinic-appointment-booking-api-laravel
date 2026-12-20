@@ -1,0 +1,55 @@
+# Local development dependencies, plus an optional containerized API (profile "app") that serves
+# requests in parallel (needed by `php artisan demo:concurrent-booking`).
+#
+#   docker compose up -d                 # Postgres + Redis only
+#   docker compose --profile app up -d   # also the API on http://127.0.0.1:8000
+#
+# Host ports default to 55432 / 56379; override with LOCAL_POSTGRES_PORT / LOCAL_REDIS_PORT.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: clinic
+      POSTGRES_USER: clinic
+      POSTGRES_PASSWORD: clinic
+    ports:
+      - '${LOCAL_POSTGRES_PORT:-55432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      # Creates the clinic_test database used by the test suite.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U clinic -d clinic']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    ports:
+      - '${LOCAL_REDIS_PORT:-56379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    profiles: ['app']
+    build: .
+    env_file: .env
+    environment:
+      DB_URL: postgres://clinic:clinic@postgres:5432/clinic
+      REDIS_URL: redis://redis:6379/0
+      QUEUE_REDIS_URL: redis://redis:6379/1
+      LOG_CHANNEL: stdout
+    ports:
+      - '8000:8000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

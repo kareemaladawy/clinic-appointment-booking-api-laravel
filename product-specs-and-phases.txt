@@ -1,0 +1,56 @@
+- Patients can register and log in; passwords are stored with a slow salted hash; login returns a short-lived access JWT and a refresh token that can be revoked.
+- Three roles exist (patient, doctor, admin) and every endpoint enforces them: patients see only their own appointments, doctors only their own schedule, admins everything.
+- Doctors can create and delete availability slots; anyone logged in can list doctors (filter by specialty) and a doctor's free slots for a date range.
+- A patient can book a free slot, cancel a booking and reschedule to another free slot; rescheduling is atomic (never ends with zero or two bookings).
+- Two simultaneous requests for the same slot result in exactly one booking; the other receives 409 with a JSON error body.
+- Every list endpoint is paginated with a bounded page size and returns pagination metadata; all routes live under /v1.
+- Errors use one consistent JSON shape with a machine-readable code, and validation failures return 400 or 422 naming the invalid field.
+- The schema is created only by ordered migration files, and the test suite has both unit tests and integration tests that run against a real PostgreSQL database.
+
+Project Phases:
+
+Design the API and the data model:
+- Write docs/api.md listing every endpoint with method, path, role allowed, request body, response body and status codes before writing code.
+- Draw an entity diagram for users, doctors, specialties, slots, appointments and refresh_tokens, and check it against third normal form (no repeated groups, no facts stored twice).
+- Decide how you guarantee one active appointment per slot, for example a unique constraint on appointments.slot_id that applies only to non-cancelled rows.
+- Choose your pagination style (page and size, or cursor), the maximum page size and the response envelope, and record the reasons.
+- Write a short decision record docs/adr-001-sql-vs-nosql.md explaining why this domain fits a relational database and one part (for example an audit trail of events) where a document or key-value store could fit.
+
+
+Migrations and project skeleton:
+- Set up the project with a migration tool, environment-based configuration, and a /v1/health endpoint that checks the database connection.
+- Write migration 1 creating users (id, email unique, password_hash, role, created_at) and refresh_tokens (id, user_id, token_hash, expires_at, revoked_at).
+- Write migration 2 creating specialties, doctors (user_id, specialty_id, display_name), slots (id, doctor_id, starts_at, ends_at) and appointments (id, slot_id, patient_id, status, created_at, cancelled_at) with foreign keys, NOT NULL and check constraints.
+- Store all times as timestamps with time zone and add a constraint that ends_at is after starts_at.
+- Write a seed script (separate from migrations) that creates one admin, three doctors and two weeks of slots for local development.
+
+Authentication and roles:
+- Implement POST /v1/auth/register and POST /v1/auth/login with input validation and a slow password hash such as bcrypt or argon2.
+- Issue an access JWT with user id, role and a 15-minute expiry, and a random refresh token stored only as a hash in refresh_tokens.
+- Implement POST /v1/auth/refresh that rotates the refresh token and POST /v1/auth/logout that revokes it.
+- Write authentication middleware that verifies signature and expiry and attaches the user to the request, returning 401 on failure.
+- Write an authorization helper that takes allowed roles and returns 403 otherwise, plus ownership checks for 'my own appointment' and 'my own slots'.
+- Return the same error message for unknown email and wrong password.
+
+Doctors, slots and booking with transactions:
+- Implement admin endpoints to create doctors, and doctor endpoints to create and delete their own slots, rejecting overlapping slots for the same doctor.
+- Implement GET /v1/doctors with a specialty filter and GET /v1/doctors/{id}/slots?from=&to= returning only free future slots, both paginated.
+- Implement POST /v1/appointments inside a transaction: lock or re-check the slot, insert the appointment, and translate a unique-constraint violation into a 409 response.
+- Implement cancel (sets status and cancelled_at, frees the slot) and reschedule (cancel old and book new in one transaction that rolls back completely if the new slot is taken).
+- Implement GET /v1/appointments that returns the caller's appointments joined with doctor and slot details, filtered by role.
+- Write a script that fires 20 concurrent booking requests for one slot and prints how many succeeded.
+
+Indexes and query plans:
+- Generate realistic volume with a script: about 200 doctors, 500,000 slots and 200,000 appointments.
+- Run EXPLAIN ANALYZE on the free-slots query and the my-appointments query and save the output in docs/query-plans.md.
+- Add a composite index that matches the free-slots query (doctor, then start time) in a new migration and record the plan and timing again.
+- Add an index supporting the patient's appointment list, and check that the uniqueness rule on active appointments is backed by an index.
+- Write three sentences on what each index costs: extra storage and slower writes, and one index you considered and rejected.
+
+A safe schema change, tests and documentation:
+- Make a zero-downtime change in three migrations: add a nullable doctors.slug column, backfill it in batches from display_name, then add the NOT NULL and unique constraints; explain in the docs why it is three steps.
+- Write unit tests for pure logic: slot overlap detection, pagination parameter parsing, token expiry and the role check helper.
+- Write integration tests that start from a migrated empty database and call the HTTP API: register and login, role denial, booking, double booking returning 409, cancel and reschedule.
+- Make the whole suite run with one command and reset the database between tests.
+- Write a short docs/api-styles.md comparing REST with GraphQL and gRPC for this API and saying when you would pick each.
+- Write the README with setup steps, the entity diagram, and example curl calls for the main flow.

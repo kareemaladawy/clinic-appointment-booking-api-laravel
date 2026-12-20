@@ -1,0 +1,778 @@
+openapi: 3.1.0
+info:
+  title: Clinic Appointment Booking API
+  version: 1.0.0
+  description: >
+    Business endpoints for feature 002. Health endpoints and the base error envelope are
+    defined in specs/001-project-foundation/contracts/openapi.yaml. The runtime document is
+    generated from DTOs by @nestjs/swagger; this file is the design contract that the
+    generated document must match. Allowed roles per operation are in `x-roles`.
+servers:
+  - url: /v1
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: specialties
+  - name: doctors
+  - name: slots
+  - name: appointments
+
+paths:
+  /auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      security: []
+      x-roles: [public]
+      x-rate-limit: REGISTER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredentialsRequest' }
+      responses:
+        '201':
+          description: Patient account created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      security: []
+      x-roles: [public]
+      x-rate-limit: LOGIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CredentialsRequest' }
+      responses:
+        '200':
+          description: Token pair issued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPairResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401':
+          description: INVALID_CREDENTIALS (identical for unknown email and wrong password).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refresh
+      security: []
+      x-roles: [public]
+      x-rate-limit: REFRESH
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '200':
+          description: Rotated token pair; the presented refresh token is now revoked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPairResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      security: []
+      x-roles: [public]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenRequest' }
+      responses:
+        '204': { description: Revoked (returned whether or not the token was valid). }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+
+  /specialties:
+    get:
+      tags: [specialties]
+      operationId: listSpecialties
+      x-roles: [patient, doctor, admin]
+      parameters:
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Specialties ordered by name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageEnvelope'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/SpecialtyResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [specialties]
+      operationId: createSpecialty
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSpecialtyRequest' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpecialtyResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /doctors:
+    get:
+      tags: [doctors]
+      operationId: listDoctors
+      x-roles: [patient, doctor, admin]
+      parameters:
+        - name: specialtyId
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Doctors ordered by display name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageEnvelope'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/DoctorResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [doctors]
+      operationId: createDoctor
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateDoctorRequest' }
+      responses:
+        '201':
+          description: Doctor account and profile created atomically.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DoctorResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /doctors/{doctorId}:
+    parameters:
+      - $ref: '#/components/parameters/DoctorId'
+    get:
+      tags: [doctors]
+      operationId: getDoctor
+      x-roles: [patient, doctor, admin]
+      responses:
+        '200':
+          description: Doctor profile.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DoctorResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [doctors]
+      operationId: updateDoctor
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateDoctorRequest' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DoctorResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /doctors/{doctorId}/slots:
+    get:
+      tags: [doctors]
+      operationId: listFreeSlots
+      x-roles: [patient, doctor, admin]
+      description: >
+        Free slots only: not deleted, starting after now and within [from, to), with no
+        active appointment. Ordered by startsAt then id. to > from and to - from <= 31 days.
+      parameters:
+        - $ref: '#/components/parameters/DoctorId'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of free slots.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageEnvelope'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/SlotResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /slots:
+    get:
+      tags: [slots]
+      operationId: listOwnSlots
+      x-roles: [doctor, admin]
+      description: >
+        Doctors always see only their own slots (doctorId is ANDed with that scope); admins
+        see all and may filter by doctorId. Excludes deleted slots; includes past and booked.
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: doctorId
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of slots with booking state.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageEnvelope'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/OwnSlotResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [slots]
+      operationId: createSlot
+      x-roles: [doctor]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSlotRequest' }
+      responses:
+        '201':
+          description: Created for the calling doctor.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SlotResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: SLOT_OVERLAP
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: SLOT_IN_PAST
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /slots/{slotId}:
+    delete:
+      tags: [slots]
+      operationId: deleteSlot
+      x-roles: [doctor]
+      x-ownership: slot
+      parameters:
+        - name: slotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Soft-deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: SLOT_HAS_ACTIVE_BOOKING
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /appointments:
+    get:
+      tags: [appointments]
+      operationId: listAppointments
+      x-roles: [patient, doctor, admin]
+      description: >
+        Scoped by role: patient = own, doctor = on own slots, admin = all. doctorId and
+        patientId are ANDed with that scope. from/to filter on slot start.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/AppointmentStatus' }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - name: doctorId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: patientId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [startsAt, -startsAt] }
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of appointments with doctor, specialty and slot details.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageEnvelope'
+                  - properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AppointmentResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [appointments]
+      operationId: bookAppointment
+      x-roles: [patient]
+      x-idempotent: true
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SlotReferenceRequest' }
+      responses:
+        '201':
+          description: Booked.
+          headers:
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppointmentResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: SLOT_ALREADY_BOOKED | PATIENT_TIME_CONFLICT | IDEMPOTENCY_REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                statusCode: 409
+                code: SLOT_ALREADY_BOOKED
+                message: This slot has already been booked.
+                correlationId: 0b6f3c3e-5d2a-4f1e-9c49-2f1f0c7a9e11
+                details: [{ field: slotId, constraint: slotAvailable, message: Slot is no longer available. }]
+        '422':
+          description: SLOT_IN_PAST | IDEMPOTENCY_KEY_MISMATCH
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /appointments/{appointmentId}:
+    get:
+      tags: [appointments]
+      operationId: getAppointment
+      x-roles: [patient, doctor, admin]
+      x-ownership: appointment
+      parameters:
+        - $ref: '#/components/parameters/AppointmentId'
+      responses:
+        '200':
+          description: Appointment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppointmentResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /appointments/{appointmentId}/cancel:
+    post:
+      tags: [appointments]
+      operationId: cancelAppointment
+      x-roles: [patient]
+      x-ownership: appointment
+      x-idempotent: true
+      parameters:
+        - $ref: '#/components/parameters/AppointmentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cancelled; the slot is free again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppointmentResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: APPOINTMENT_NOT_ACTIVE | APPOINTMENT_ALREADY_STARTED | IDEMPOTENCY_REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /appointments/{appointmentId}/reschedule:
+    post:
+      tags: [appointments]
+      operationId: rescheduleAppointment
+      x-roles: [patient]
+      x-ownership: appointment
+      x-idempotent: true
+      description: >
+        Atomic: cancels the current appointment and books the target slot in one transaction.
+        On any failure nothing changes and the original appointment stays active.
+      parameters:
+        - $ref: '#/components/parameters/AppointmentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SlotReferenceRequest' }
+      responses:
+        '200':
+          description: Rescheduled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RescheduleResponse' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: >
+            APPOINTMENT_NOT_ACTIVE | APPOINTMENT_ALREADY_STARTED | SLOT_ALREADY_BOOKED |
+            PATIENT_TIME_CONFLICT | IDEMPOTENCY_REQUEST_IN_PROGRESS
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: SLOT_IN_PAST | RESCHEDULE_SAME_SLOT | IDEMPOTENCY_KEY_MISMATCH
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  headers:
+    IdempotencyReplayed:
+      description: Present with value "true" when the response is a stored replay.
+      schema: { type: string, enum: ['true'] }
+
+  parameters:
+    Size:
+      name: size
+      in: query
+      description: Page size. Default 20; values above 100 are clamped to 100.
+      schema: { type: integer, minimum: 1 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque, signed cursor from page.nextCursor. Bound to the same filters and sort.
+      schema: { type: string, maxLength: 512 }
+    From:
+      name: from
+      in: query
+      required: true
+      description: ISO-8601 with offset or Z. Inclusive.
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      required: true
+      description: ISO-8601 with offset or Z. Exclusive. Must be after from, at most 31 days later.
+      schema: { type: string, format: date-time }
+    DoctorId:
+      name: doctorId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AppointmentId:
+      name: appointmentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,128}$' }
+
+  responses:
+    Error:
+      description: Error envelope; see error-codes.md for the codes per operation.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ValidationFailed:
+      description: VALIDATION_FAILED or INVALID_CURSOR, with field details.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthenticated:
+      description: AUTHENTICATION_REQUIRED
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: INSUFFICIENT_ROLE
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    RateLimited:
+      description: RATE_LIMITED
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    UserRole:
+      type: string
+      enum: [patient, doctor, admin]
+    AppointmentStatus:
+      type: string
+      enum: [active, cancelled]
+
+    CredentialsRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 72 }
+    RefreshTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string, minLength: 43, maxLength: 43, description: base64url of 32 bytes }
+    CreateSpecialtyRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+    CreateDoctorRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, displayName, specialtyId]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 72 }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        specialtyId: { type: string, format: uuid }
+    UpdateDoctorRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        specialtyId: { type: string, format: uuid }
+    CreateSlotRequest:
+      type: object
+      additionalProperties: false
+      required: [startsAt, endsAt]
+      description: endsAt > startsAt; duration 5 minutes to 8 hours; startsAt in the future.
+      properties:
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    SlotReferenceRequest:
+      type: object
+      additionalProperties: false
+      required: [slotId]
+      properties:
+        slotId: { type: string, format: uuid }
+
+    UserResponse:
+      type: object
+      additionalProperties: false
+      required: [id, email, role, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        createdAt: { type: string, format: date-time }
+    TokenPairResponse:
+      type: object
+      additionalProperties: false
+      required: [accessToken, accessTokenExpiresIn, refreshToken, refreshTokenExpiresAt, tokenType]
+      properties:
+        accessToken: { type: string, description: 'HS256 JWT; claims sub, role, iat, exp' }
+        accessTokenExpiresIn: { type: integer, description: seconds }
+        refreshToken: { type: string }
+        refreshTokenExpiresAt: { type: string, format: date-time }
+        tokenType: { type: string, enum: [Bearer] }
+    SpecialtyResponse:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    DoctorResponse:
+      type: object
+      additionalProperties: false
+      required: [id, displayName, slug, specialty]
+      properties:
+        id: { type: string, format: uuid, description: The doctor's user id }
+        displayName: { type: string }
+        slug: { type: string }
+        specialty: { $ref: '#/components/schemas/SpecialtyResponse' }
+    SlotResponse:
+      type: object
+      additionalProperties: false
+      required: [id, doctorId, startsAt, endsAt]
+      properties:
+        id: { type: string, format: uuid }
+        doctorId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    OwnSlotResponse:
+      allOf:
+        - $ref: '#/components/schemas/SlotResponse'
+        - type: object
+          required: [isBooked, appointmentId]
+          properties:
+            isBooked: { type: boolean }
+            appointmentId: { type: [string, 'null'], format: uuid }
+    AppointmentResponse:
+      type: object
+      additionalProperties: false
+      required: [id, status, createdAt, cancelledAt, slot, doctor]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/AppointmentStatus' }
+        createdAt: { type: string, format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        slot:
+          type: object
+          additionalProperties: false
+          required: [id, startsAt, endsAt]
+          properties:
+            id: { type: string, format: uuid }
+            startsAt: { type: string, format: date-time }
+            endsAt: { type: string, format: date-time }
+        doctor:
+          type: object
+          additionalProperties: false
+          required: [id, displayName, specialty]
+          properties:
+            id: { type: string, format: uuid }
+            displayName: { type: string }
+            specialty: { $ref: '#/components/schemas/SpecialtyResponse' }
+        patient:
+          description: Present for doctor and admin callers only.
+          type: object
+          additionalProperties: false
+          required: [id, email]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string }
+    RescheduleResponse:
+      type: object
+      additionalProperties: false
+      required: [cancelled, booked]
+      properties:
+        cancelled: { $ref: '#/components/schemas/AppointmentResponse' }
+        booked: { $ref: '#/components/schemas/AppointmentResponse' }
+
+    PageInfo:
+      type: object
+      additionalProperties: false
+      required: [size, hasMore, nextCursor]
+      properties:
+        size: { type: integer, minimum: 1, maximum: 100, description: Effective (clamped) page size }
+        hasMore: { type: boolean }
+        nextCursor: { type: [string, 'null'] }
+    PageEnvelope:
+      type: object
+      required: [data, page]
+      properties:
+        data: { type: array }
+        page: { $ref: '#/components/schemas/PageInfo' }
+
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [field, constraint, message]
+      properties:
+        field: { type: string }
+        constraint: { type: string }
+        message: { type: string }
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [statusCode, code, message, correlationId]
+      description: Envelope from feature 001; code values are listed in error-codes.md.
+      properties:
+        statusCode: { type: integer }
+        code: { type: string }
+        message: { type: string }
+        correlationId: { type: string }
+        details:
+          type: array
+          items: { $ref: '#/components/schemas/ErrorDetail' }
