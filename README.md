@@ -1,5 +1,11 @@
 # Clinic Appointment Booking API (Laravel)
 
+[![CI](https://github.com/kareemaladawy/clinic-appointment-booking-api-laravel/actions/workflows/ci.yml/badge.svg)](https://github.com/kareemaladawy/clinic-appointment-booking-api-laravel/actions/workflows/ci.yml)
+![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777BB4?logo=php&logoColor=white)
+![Laravel 13](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
+![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![Redis 8](https://img.shields.io/badge/Redis-8-DC382D?logo=redis&logoColor=white)
+
 The backend for a small clinic chain, built with PHP 8.4, Laravel 13, PostgreSQL 18 and Redis 8:
 
 - Patients register, log in, browse doctors and their free slots, and book, cancel or
@@ -53,6 +59,41 @@ OpenAPI, generated from the request and response classes, is served at
 The test suite uses the `clinic_test` database and Redis DBs 14/15, configured in
 `phpunit.xml`. Each test runs in a rolled-back transaction with Redis flushed. The concurrency
 tests commit real data and truncate after themselves.
+
+## How it works
+
+### Booking without double-booking
+
+Each booking runs in one database transaction:
+
+1. Lock the patient's row, so one patient's bookings run one at a time.
+2. Lock the slot with a shared lock, so it can't be deleted midway. It must exist and start in
+   the future.
+3. Reject the booking if it overlaps another of the patient's active appointments.
+4. Insert the appointment.
+
+When two patients race for one slot, both can reach step 4. A partial unique index lets only one
+insert succeed; the other request gets `409 SLOT_ALREADY_BOOKED`.
+
+Rescheduling cancels the old appointment and books the new slot in one transaction, so a failed
+move leaves the original booking active. Slot creation locks the doctor's row, and an exclusion
+constraint rejects overlapping slots.
+
+### Supporting pieces
+
+- **Login tokens:** login returns a short-lived access token (JWT) and a longer-lived refresh
+  token; `.env.example` sets 15 minutes and 14 days. Each refresh token works once, and only its
+  hash is stored.
+- **Safe retries:** book, cancel and reschedule accept an optional `Idempotency-Key` header.
+  Repeating a request with the same key replays the stored response (for 24 hours in
+  `.env.example`). Reusing the key for a different request returns `422`, and retrying while the
+  first request is still running returns `409`. Server errors (5xx) are not stored.
+- **Rate limits:** login, register and refresh are limited per IP address, and login also per
+  email. The counters live in Redis, so all API instances share them.
+- **Pagination:** lists return a signed cursor for the next page instead of page numbers. See
+  [docs/pagination.md](docs/pagination.md).
+- **Configuration:** environment variables are checked at startup. If any are missing or invalid,
+  the app logs every problem and refuses to start.
 
 ## Entity diagram
 
