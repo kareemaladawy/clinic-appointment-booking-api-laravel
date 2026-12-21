@@ -40,7 +40,9 @@ class SlotsService
     /**
      * Shape rules (end after start, 5 min to 8 h) are checked by the request DTO; this checks the
      * time-dependent rule. Overlap is decided by the exclusion constraint, so two concurrent
-     * overlapping creations can never both succeed (FR-018).
+     * overlapping creations can never both succeed (FR-018). The doctor row is locked first:
+     * exclusion constraints check for conflicts after inserting, so two unserialized overlapping
+     * inserts can wait on each other and deadlock instead of one failing cleanly (research B3).
      *
      * @throws AppException 422 SLOT_IN_PAST, 409 SLOT_OVERLAP
      */
@@ -51,7 +53,11 @@ class SlotsService
         }
         try {
             // Own transaction (a savepoint when nested), so a constraint error never aborts a caller's transaction.
-            return $this->transactions->run(fn (): Slot => $this->slots->insert(Ids::new(), $doctorId, $startsAt, $endsAt));
+            return $this->transactions->run(function () use ($doctorId, $startsAt, $endsAt): Slot {
+                $this->doctors->lockForSlotCreation($doctorId);
+
+                return $this->slots->insert(Ids::new(), $doctorId, $startsAt, $endsAt);
+            });
         } catch (QueryException $e) {
             if (PgError::isExclusionViolation($e, DbConstraint::SLOTS_NO_OVERLAP)) {
                 throw AppException::forField(ErrorCode::SLOT_OVERLAP, Response::HTTP_CONFLICT, self::STARTS_AT_FIELD);

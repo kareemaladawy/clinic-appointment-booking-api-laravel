@@ -100,6 +100,12 @@ class DoctorsService
         return $this->doctors->exists($doctorId);
     }
 
+    /** Must be called inside a transaction; the lock is held until it ends. */
+    public function lockForSlotCreation(string $doctorId): bool
+    {
+        return $this->doctors->lockNoKeyUpdate($doctorId);
+    }
+
     /** @return CursorPage<Doctor> */
     public function list(?string $specialtyId, ?int $size, ?string $cursor): CursorPage
     {

@@ -70,7 +70,10 @@ revisited. This file covers only the decisions this feature adds. Decision ids c
 - **Decision**: `CREATE EXTENSION IF NOT EXISTS btree_gist`, then
   `CONSTRAINT ex_slots_doctor_id_period EXCLUDE USING gist (doctor_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (deleted_at IS NULL)`.
   The service maps `23P01` (`exclusion_violation`) to 409 `SLOT_OVERLAP`.
-- **Rationale**: only the database can make concurrent creations safe without a lock, which
+  Creation first locks the doctor row `FOR NO KEY UPDATE`: Postgres checks an exclusion
+  constraint after inserting, so two simultaneous overlapping inserts could otherwise wait on
+  each other and fail with `40P01` (`deadlock_detected`) instead of `23P01`.
+- **Rationale**: the constraint guarantees no overlap even for writers that skip the lock, which
   is US4 scenario 6. `'[)'` lets back-to-back slots touch. The `WHERE` clause lets a doctor
   recreate a slot over one they deleted.
 - **Naming**: the constitution lists `idx_`, `uq_`, `fk_` and `chk_` prefixes. Exclusion

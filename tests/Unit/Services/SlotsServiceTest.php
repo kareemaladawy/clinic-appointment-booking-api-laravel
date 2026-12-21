@@ -59,15 +59,18 @@ final class SlotsServiceTest extends TestCase
 
     public function test_create_rejects_past_starts_and_maps_overlap(): void
     {
+        $this->doctors->shouldReceive('lockForSlotCreation')->once()->with('d')->andReturnTrue();
         $this->repo->shouldReceive('insert')->once()->andThrow(PgErrors::exclusion(DbConstraint::SLOTS_NO_OVERLAP));
 
         $this->assertAppError(ErrorCode::SLOT_IN_PAST, fn () => $this->service->create('d', $this->at(0), $this->at(30)));
         $this->assertAppError(ErrorCode::SLOT_OVERLAP, fn () => $this->service->create('d', $this->at(60), $this->at(90)));
     }
 
-    public function test_create_inserts_a_future_slot(): void
+    /** Regression: without the doctor lock first, concurrent overlapping inserts deadlock (40P01 => 500). */
+    public function test_create_locks_the_doctor_before_inserting_a_future_slot(): void
     {
-        $this->repo->shouldReceive('insert')->once()
+        $this->doctors->shouldReceive('lockForSlotCreation')->once()->with('d')->globally()->ordered()->andReturnTrue();
+        $this->repo->shouldReceive('insert')->once()->globally()->ordered()
             ->with(
                 Mockery::type('string'),
                 'd',

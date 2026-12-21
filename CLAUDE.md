@@ -87,6 +87,7 @@ tests/Feature/               real HTTP kernel + Postgres + Redis; tests/Support 
 - Controller → Service → Repository → DB. Services never use another module's repository; they
   call that module's service. Constructor injection everywhere.
 - Multi-step writes go in one `Transactions::run`. Lock order: patient row → appointment row → slot row.
+  Slot creation locks the doctor row before inserting.
 - Access control lives in route middleware only (`auth.jwt`, `role:`, `owns:`), never in
   services. Every authenticated route declares `RequireRole::of(...)`; ownership uses the single
   `EnsureOwnership` middleware with a resolver per resource.

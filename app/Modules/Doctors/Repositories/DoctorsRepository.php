@@ -41,6 +41,15 @@ class DoctorsRepository
         return $this->db->table('doctors')->where('user_id', $userId)->exists();
     }
 
+    /**
+     * Row lock that serializes one doctor's slot creations (research B3). FOR NO KEY UPDATE
+     * conflicts with itself but not with the FOR KEY SHARE taken by FK checks.
+     */
+    public function lockNoKeyUpdate(string $userId): bool
+    {
+        return $this->db->table('doctors')->select(['user_id'])->where('user_id', $userId)->lock('FOR NO KEY UPDATE')->first() !== null;
+    }
+
     public function find(string $userId): ?Doctor
     {
         $row = $this->view()->where('d.user_id', $userId)->first();
